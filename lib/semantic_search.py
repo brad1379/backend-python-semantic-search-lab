@@ -16,7 +16,7 @@ a real embedding model after your pytest tests pass.
 from __future__ import annotations
 
 from typing import Any, Protocol
-
+from math import sqrt
 
 REQUIRED_DOCUMENT_FIELDS = ("id", "title", "category", "summary", "source")
 
@@ -85,7 +85,6 @@ class EmbeddingModel(Protocol):
 
     def embed(self, text: str) -> list[float]:
         """Return a vector embedding for the provided text."""
-        ...
 
 
 class OllamaEmbeddingModel:
@@ -139,7 +138,9 @@ def build_search_text(document: dict[str, Any]) -> str:
     Embedding only the title may lose important meaning. Embedding title,
     category, summary, and tags gives the model more context.
     """
-    raise NotImplementedError("TODO: Build searchable text from document fields.")
+    searchable_text = f"{document['title']}. {document['category']}. {document['summary']}. {document.get('tags','')}"
+
+    return searchable_text
 
 
 def prepare_documents(raw_documents: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -158,8 +159,16 @@ def prepare_documents(raw_documents: list[dict[str, Any]]) -> list[dict[str, Any
     - ValueError if a required field is missing.
     - ValueError if raw_documents is empty.
     """
-    raise NotImplementedError("TODO: Validate and prepare documents.")
-
+    prepared_documents: list[dict[str, Any]] = []
+    if raw_documents == []:
+        raise ValueError('There are documents to prepare.')
+    for document in raw_documents:
+        for key in REQUIRED_DOCUMENT_FIELDS:
+            if key not in document:
+                raise ValueError(f"Document is missing required field: {key}.")
+        search_text = build_search_text(document)
+        prepared_documents.append({**document, "text": search_text})
+    return prepared_documents
 
 def cosine_similarity(vector_a: list[float], vector_b: list[float]) -> float:
     """
@@ -174,8 +183,19 @@ def cosine_similarity(vector_a: list[float], vector_b: list[float]) -> float:
 
     Do not use numpy for this lab. Implement the math with basic Python.
     """
-    raise NotImplementedError("TODO: Compute cosine similarity.")
+    if len(vector_a) != len(vector_b):
+        raise ValueError('Vectors must have same length.')
 
+    dot_product = sum(a * b for a, b in zip(vector_a, vector_b))
+    magnitude_a = sqrt(sum(a * a for a in vector_a))
+    magnitude_b = sqrt(sum(b * b for b in vector_b))
+
+    if dot_product == 0:
+        return 0.0
+    if magnitude_a == 0 or magnitude_b == 0: 
+        return 0.0
+    
+    return dot_product / (magnitude_a * magnitude_b)
 
 def embed_documents(
     prepared_documents: list[dict[str, Any]],
@@ -193,8 +213,11 @@ def embed_documents(
 
     Do not mutate the input documents.
     """
-    raise NotImplementedError("TODO: Embed each prepared document.")
-
+    embedded_documents: list[dict[str, Any]] = []
+    for doc in prepared_documents:
+        embedding = embedding_model.embed(doc['text'])
+        embedded_documents.append({**doc, "embedding": embedding})
+    return embedded_documents
 
 def rank_documents(
     query: str,
@@ -225,7 +248,26 @@ def rank_documents(
             "score": 0.87
         }
     """
-    raise NotImplementedError("TODO: Rank documents by query similarity.")
+    scored_results: list[dict[str, Any]] = []
+
+    if query.strip() == "":
+        raise ValueError('Query cannot be empty.')
+    if top_k <= 0:
+        raise ValueError('Top k results must be positive.')
+    query_embedding = embedding_model.embed(query)
+    for doc in embedded_documents:
+        score = cosine_similarity(query_embedding, doc['embedding'])
+        scored_results.append({
+            "id": doc['id'],
+            "title": doc['title'],
+            "category": doc['category'],
+            "summary": doc['summary'],
+            "source": doc['source'],
+            "score": score,
+        })
+    ranked_results = sorted(scored_results, key=lambda result: result['score'], reverse=True)
+    top_k_results = ranked_results[:top_k]
+    return top_k_results
 
 
 def semantic_search(
@@ -247,8 +289,10 @@ def semantic_search(
 
     This function should orchestrate the smaller helper functions.
     """
-    raise NotImplementedError("TODO: Run the full semantic search workflow.")
-
+    prepared_docs = prepare_documents(raw_documents)
+    embedded_docs = embed_documents(prepared_docs, embedding_model)
+    ranked_docs = rank_documents(query, embedded_docs, embedding_model, top_k=3)
+    return ranked_docs
 
 def main() -> None:
     """
