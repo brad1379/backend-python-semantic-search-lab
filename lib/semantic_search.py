@@ -85,7 +85,7 @@ class EmbeddingModel(Protocol):
 
     def embed(self, text: str) -> list[float]:
         """Return a vector embedding for the provided text."""
-
+        ...
 
 class OllamaEmbeddingModel:
     """
